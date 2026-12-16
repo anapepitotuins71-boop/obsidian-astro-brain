@@ -66,25 +66,25 @@ export class AstroBrainView extends ItemView {
 	private readVaultGraph(): VaultGraph {
 		const files = this.app.vault.getMarkdownFiles();
 		const rawNotes = files.map((f) => {
-			const slash = f.path.indexOf("/");
-			const folder = slash > 0 ? f.path.slice(0, slash) : "Root";
 			const cache = this.app.metadataCache.getFileCache(f);
 			const tags = cache ? (getAllTags(cache) ?? []) : [];
 			return {
 				path: f.path,
 				title: f.basename,
-				folder,
 				ctime: f.stat.ctime || f.stat.mtime,
 				tags,
 			};
 		});
 
+		// Skip attachments before allocating link pairs for large vaults.
+		const paths = new Set(files.map((file) => file.path));
 		const rawLinks: Array<[string, string]> = [];
 		const resolved = this.app.metadataCache.resolvedLinks;
 		for (const srcPath in resolved) {
+			if (!paths.has(srcPath)) continue;
 			const targets = resolved[srcPath];
 			for (const dstPath in targets) {
-				rawLinks.push([srcPath, dstPath]);
+				if (paths.has(dstPath)) rawLinks.push([srcPath, dstPath]);
 			}
 		}
 

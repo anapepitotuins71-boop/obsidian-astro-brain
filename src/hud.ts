@@ -133,6 +133,8 @@ export class AstroBrainHUD {
 
 	private selectedFolder: number | null = null;
 	private legendVisible = true;
+	private compact = false;
+	private paneObserver: ResizeObserver;
 	private timelineVisible = false;
 	private playing = false;
 	private playRaf = 0;
@@ -160,6 +162,19 @@ export class AstroBrainHUD {
 		this.buildLayersLegend();
 		this.buildStats();
 		this.buildTooltip();
+
+		const syncPane = () => {
+			const width = this.root.clientWidth;
+			if (!width) return;
+			const compact = width < 720;
+			if (compact !== this.compact) {
+				this.compact = compact;
+				this.setLegendVisible(!compact);
+			}
+		};
+		syncPane();
+		this.paneObserver = new ResizeObserver(syncPane);
+		this.paneObserver.observe(this.root);
 
 		// Apply loaded user preferences immediately to renderer & HUD
 		this.applyAllPrefs();
@@ -287,6 +302,8 @@ export class AstroBrainHUD {
 	}
 
 	public setActivePopover(next: ActivePopover): void {
+		if (next && this.searchOpen) this.toggleSearch(false);
+		if (next && this.compact) this.setLegendVisible(false);
 		this.activePopover = this.activePopover === next ? null : next;
 		this.pathPopover.classList.toggle("is-hidden", this.activePopover !== "path");
 		this.pathBtn.classList.toggle("is-active", this.activePopover === "path");
@@ -310,6 +327,7 @@ export class AstroBrainHUD {
 		this.universeBtn.addEventListener("click", () => this.renderer.setMode("universe"));
 
 		this.searchTriggerBtn = this.el("button", "ab-search-trigger ab-glass", bar);
+		this.searchTriggerBtn.setAttribute("aria-label", "Buscar notas");
 		this.searchTriggerBtn.innerHTML = `<span class="ab-search-trigger-ico">⌕</span><span>Buscar notas...</span><span class="ab-kbd-mini">/</span>`;
 		this.searchTriggerBtn.addEventListener("click", () => this.toggleSearch(true));
 	}
@@ -332,10 +350,11 @@ export class AstroBrainHUD {
 		this.legendBtn = this.el("button", "ab-icon-btn is-active", bar, "☰");
 		this.legendBtn.title = "Mostrar/ocultar panel de regiones";
 		this.legendBtn.addEventListener("click", () => {
-			this.legendVisible = !this.legendVisible;
-			this.legendEl.classList.toggle("is-hidden", !this.legendVisible);
-			this.legendBtn.classList.toggle("is-active", this.legendVisible);
-			this.root.classList.toggle("ab-legend-hidden", !this.legendVisible);
+			if (this.compact && !this.legendVisible) {
+				this.setActivePopover(null);
+				this.toggleSearch(false);
+			}
+			this.setLegendVisible(!this.legendVisible);
 		});
 
 		this.el("span", "ab-toolbar-sep", bar);
@@ -343,6 +362,7 @@ export class AstroBrainHUD {
 		this.settingsBtn = this.el("button", "ab-icon-btn", bar, "⚙");
 		this.settingsBtn.title = "Configuración y personalización (C)";
 		this.settingsBtn.addEventListener("click", () => this.setActivePopover("settings"));
+		bar.querySelectorAll("button").forEach((btn) => btn.setAttribute("aria-label", btn.title));
 	}
 
 	// =========================================================================
@@ -445,9 +465,12 @@ export class AstroBrainHUD {
 		this.searchModal.classList.toggle("is-hidden", !this.searchOpen);
 		this.searchTriggerBtn.classList.toggle("is-active", this.searchOpen);
 		if (this.searchOpen) {
+			this.setActivePopover(null);
+			if (this.compact) this.setLegendVisible(false);
 			this.runAdvancedSearch();
-			setTimeout(() => this.searchInput.focus(), 10);
+			this.searchInput.focus();
 		} else {
+			if (this.searchDebounceTimer !== null) window.clearTimeout(this.searchDebounceTimer);
 			this.renderer.setSearchMatches(null);
 		}
 	}
@@ -677,7 +700,7 @@ export class AstroBrainHUD {
 		for (let tries = 0; tries < 25; tries++) {
 			const a = connected[Math.floor(Math.random() * connected.length)];
 			const b = connected[Math.floor(Math.random() * connected.length)];
-			if (a.id === b.id || a.folderIndex === b.folderIndex) continue;
+			if (a.id === b.id || (this.graph.folders.length > 1 && a.folderIndex === b.folderIndex)) continue;
 			const path = this.renderer.findShortestPath(a.id, b.id);
 			if (path && path.length >= 3 && path.length <= 7) {
 				this.pathStartId = a.id;
@@ -689,7 +712,7 @@ export class AstroBrainHUD {
 			}
 		}
 		const a = connected[0];
-		const b = connected[connected.length - 1];
+		const b = this.graph.nodes[this.graph.adjacency.get(a.id)![0]];
 		this.pathStartId = a.id;
 		this.pathEndId = b.id;
 		this.pathStartInput.value = a.title;
@@ -941,6 +964,15 @@ export class AstroBrainHUD {
 	// LEGEND, TIMELINE, STATS & TOOLTIP
 	// =========================================================================
 
+	private setLegendVisible(visible: boolean): void {
+		this.legendVisible = visible;
+		this.legendEl.classList.toggle("is-hidden", !visible);
+		this.legendBtn.classList.toggle("is-active", visible);
+		this.legendBtn.setAttribute("aria-expanded", String(visible));
+		this.root.classList.toggle("ab-legend-hidden", !visible);
+		if (!visible) this.renderer.setHoveredFolder(null);
+	}
+
 	private buildLegend(): void {
 		this.legendEl = this.el("div", "ab-legend ab-glass", this.root);
 		this.renderLegendAllFolders();
@@ -1048,12 +1080,8 @@ export class AstroBrainHUD {
 
 	/** Called when user clicks a colored 3D zone: opens the left folder notes panel & isolates that zone */
 	public enterZoneFrom3D(folderIndex: number): void {
-		if (!this.legendVisible) {
-			this.legendVisible = true;
-			this.legendEl.classList.remove("is-hidden");
-			this.legendBtn.classList.add("is-active");
-			this.root.classList.remove("ab-legend-hidden");
-		}
+		if (this.searchOpen) this.toggleSearch(false);
+		this.setLegendVisible(true);
 		this.selectFolder(folderIndex);
 	}
 
@@ -1067,7 +1095,7 @@ export class AstroBrainHUD {
 			const row = this.folderRowMap.get(folderIndex);
 			if (row) {
 				row.classList.add("is-zone-hovered");
-				row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+				if (this.legendVisible) row.scrollIntoView({ block: "nearest" });
 			}
 		}
 	}
@@ -1090,12 +1118,7 @@ export class AstroBrainHUD {
 		this.tooltipHint.textContent = "Clic para ver las notas de esta zona";
 		this.tooltipHint.classList.remove("is-hidden");
 
-		const pad = 16;
-		const maxX = Math.max(pad, this.root.clientWidth - 310);
-		const maxY = Math.max(pad, this.root.clientHeight - 92);
-		this.tooltipEl.style.left = `${Math.min(maxX, x + 16)}px`;
-		this.tooltipEl.style.top = `${Math.min(maxY, y - 16)}px`;
-		this.tooltipEl.classList.add("is-visible");
+		this.positionTooltip(x, y);
 	}
 
 	private buildTimeline(): void {
@@ -1219,6 +1242,18 @@ export class AstroBrainHUD {
 		this.statsFpsEl.classList.toggle("is-low", fps < 35);
 	}
 
+	private positionTooltip(x: number, y: number): void {
+		const tip = this.tooltipEl;
+		const width = tip.offsetWidth;
+		const height = tip.offsetHeight;
+		const right = this.root.clientWidth - width - 8;
+		const bottom = this.root.clientHeight - height - 8;
+		const left = x + 16 <= right ? x + 16 : x - width - 16;
+		tip.style.left = `${Math.max(8, Math.min(right, left))}px`;
+		tip.style.top = `${Math.max(8, Math.min(bottom, y - 16))}px`;
+		tip.classList.add("is-visible");
+	}
+
 	private buildTooltip(): void {
 		this.tooltipEl = this.el("div", "ab-tooltip ab-glass", this.root);
 		this.tooltipTitle = this.el("div", "ab-tooltip-title", this.tooltipEl);
@@ -1247,16 +1282,13 @@ export class AstroBrainHUD {
 		this.tooltipLinks.textContent = `· ${node.degree} enlaces`;
 		this.tooltipHint.classList.add("is-hidden");
 
-		const pad = 16;
-		const maxX = Math.max(pad, this.root.clientWidth - 310);
-		const maxY = Math.max(pad, this.root.clientHeight - 72);
-		this.tooltipEl.style.left = `${Math.min(maxX, x + 16)}px`;
-		this.tooltipEl.style.top = `${Math.min(maxY, y - 14)}px`;
-		this.tooltipEl.classList.add("is-visible");
+		this.positionTooltip(x, y);
 	}
 
 	private handleKeyDown(e: KeyboardEvent): void {
-		if (this.root.offsetParent === null) return;
+		if (this.root.offsetParent === null || e.defaultPrevented || e.repeat) return;
+		const leaf = this.root.closest(".workspace-leaf");
+		if (leaf && !leaf.classList.contains("mod-active")) return;
 		const tag = (e.target as HTMLElement | null)?.tagName;
 		const inInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement)?.isContentEditable;
 
@@ -1293,7 +1325,7 @@ export class AstroBrainHUD {
 			}
 		}
 
-		if (inInput) return;
+		if (inInput || e.altKey || e.ctrlKey || e.metaKey || (tag === "BUTTON" && e.code === "Space")) return;
 
 		if (e.code === "Space") {
 			e.preventDefault();
@@ -1318,6 +1350,7 @@ export class AstroBrainHUD {
 	}
 
 	public dispose(): void {
+		this.paneObserver.disconnect();
 		this.stopTimelinePlayback();
 		if (this.searchDebounceTimer !== null) window.clearTimeout(this.searchDebounceTimer);
 		window.removeEventListener("keydown", this.keyHandler);

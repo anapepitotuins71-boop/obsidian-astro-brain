@@ -117,7 +117,7 @@ export function evaluateHemisphere(
 	const foldMask = 0.35 + 0.65 * Math.pow(lat, 0.5);
 	const relief = Math.max(-1, Math.min(1, rawRelief * foldMask - sylvian * 1.15 - centralSulcus * 0.45));
 
-	const disp = relief * 0.032 * shellFrac;
+	const disp = relief * 0.043 * shellFrac;
 	const scale = shellFrac + disp;
 
 	const fx = x * scale;

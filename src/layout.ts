@@ -61,7 +61,7 @@ export function brainStemPoint(
 export interface RawNoteInput {
 	path: string;
 	title: string;
-	folder: string;
+	folder?: string;
 	ctime: number;
 	tags?: string[];
 }
@@ -105,8 +105,10 @@ export function buildVaultGraph(
 	// Group by top-level folder
 	const folderMap = new Map<string, number[]>();
 	rawNotes.forEach((n, idx) => {
-		let list = folderMap.get(n.folder);
-		if (!list) { list = []; folderMap.set(n.folder, list); }
+		const slash = n.path.indexOf("/");
+		const folder = n.folder || (slash > 0 ? n.path.slice(0, slash) : "Root");
+		let list = folderMap.get(folder);
+		if (!list) { list = []; folderMap.set(folder, list); }
 		list.push(idx);
 	});
 
@@ -138,7 +140,7 @@ export function buildVaultGraph(
 		for (let i = 0; i < ids.length && sampleTitles.length < 25; i += step) {
 			const n = rawNotes[ids[i]];
 			sampleTitles.push(n.title);
-			if (n.tags) sampleTags.push(...n.tags);
+			if (n.tags) sampleTags.push(...n.tags.slice(0, 64));
 		}
 		return { folderName, noteCount: ids.length, sampleTitles, sampleTags };
 	});

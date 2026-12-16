@@ -7,6 +7,7 @@
 	color: #eef1f8;
 	font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", sans-serif;
 	user-select: none;
+	container-type: inline-size;
 }
 
 .astro-brain-root::after {
@@ -46,16 +47,18 @@
 
 /* Rich Liquid Glass surface (ON by default) */
 .ab-liquid-glass .ab-glass {
+	/* The dark base keeps text legible when the glass floats over bright nebulae. */
 	background:
 		linear-gradient(
 			145deg,
-			rgba(255, 255, 255, 0.16) 0%,
-			rgba(206, 224, 255, 0.06) 36%,
-			rgba(14, 16, 34, 0.48) 72%,
+			rgba(255, 255, 255, 0.14) 0%,
+			rgba(206, 224, 255, 0.05) 36%,
+			rgba(14, 16, 34, 0.42) 72%,
 			rgba(168, 85, 247, 0.11) 100%
-		);
-	backdrop-filter: blur(28px) saturate(195%) brightness(1.08);
-	-webkit-backdrop-filter: blur(28px) saturate(195%) brightness(1.08);
+		),
+		rgba(8, 10, 22, 0.38);
+	backdrop-filter: blur(28px) saturate(170%) brightness(0.95);
+	-webkit-backdrop-filter: blur(28px) saturate(170%) brightness(0.95);
 	border: 1px solid rgba(255, 255, 255, 0.22);
 	box-shadow:
 		0 16px 44px rgba(0, 0, 0, 0.52),
@@ -1250,4 +1253,71 @@
 .ab-settings-scroll::-webkit-scrollbar-thumb {
 	background: rgba(255, 255, 255, 0.20);
 	border-radius: 999px;
+}
+
+/* =========================================================================
+   NARROW PANES (sidebars, split views, phones)
+   ========================================================================= */
+@container (max-width: 720px) {
+	.ab-legend {
+		width: 200px;
+	}
+
+	.ab-timeline {
+		min-width: 0;
+		width: calc(100% - 32px);
+		bottom: 52px;
+	}
+
+	.ab-search-panel,
+	.ab-legend-hidden .ab-search-panel {
+		left: 16px;
+		width: auto;
+		right: 16px;
+		max-width: none;
+	}
+}
+
+@container (max-width: 560px) {
+	.ab-top-left {
+		top: 12px;
+		left: 12px;
+		gap: 6px;
+	}
+
+	.ab-top-right {
+		top: 12px;
+		right: 12px;
+	}
+
+	.ab-search-trigger > span:not(.ab-search-trigger-ico) {
+		display: none;
+	}
+
+	.ab-legend {
+		top: 60px;
+		left: 12px;
+		width: min(226px, calc(100% - 24px));
+		max-height: calc(100% - 128px);
+	}
+
+	.ab-tool-popover {
+		right: 12px;
+		max-width: calc(100% - 24px);
+	}
+
+	.ab-layers-pill {
+		left: 12px;
+		bottom: 12px;
+	}
+
+	/* Stack the stats capsule above the layers legend instead of overlapping it. */
+	.ab-stats {
+		right: 12px;
+		bottom: 56px;
+	}
+
+	.ab-timeline {
+		bottom: 100px;
+	}
 }

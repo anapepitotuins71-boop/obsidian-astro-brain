@@ -39,6 +39,8 @@ This repository includes a completely fictional [`demo-vault/`](demo-vault/) wit
 2. Copy `main.js`, `manifest.json`, and `styles.css` into your vault's `.obsidian/plugins/astro-brain/` directory.
 3. Enable **Astro Brain** in Obsidian under **Settings → Community plugins**.
 
+Or install it with [BRAT](https://github.com/TfTHacker/obsidian42-brat) by adding `anapepitotuins71-boop/obsidian-astro-brain` as a beta plugin.
+
 ## Keyboard Shortcuts
 
 - `Space`: Morph between Brain and Universe

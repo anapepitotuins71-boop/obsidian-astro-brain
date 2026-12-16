@@ -3,6 +3,8 @@ import { createSculptedBrainGeometry } from "./brain-anatomy";
 import { brainCerebellumPoint, brainCorticalPoint, brainStemPoint } from "./layout";
 import { NoteNode, PerformanceMode, VaultGraph, ViewMode, VisualLensMode } from "./types";
 
+// Only decorative layers sample the largest folders. All notes remain interactive.
+const MAX_GLOW_FOLDERS = 96;
 const MAX_RENDERED_EDGES = 14000;
 const MAX_BG_EDGES_PER_NODE = 55;
 const EDGE_SUBDIVISIONS = 3;
@@ -81,15 +83,6 @@ varying float vStarFlare;
 void main() {
 	float m = uMorph;
 	vec3 pos = mix(position, aUniversePos, m);
-	if (m > 0.001 && m < 0.999) {
-		float sinM = sin(m * 3.14159265);
-		float angle = sinM * 0.62 * (0.6 + aPhase * 0.75);
-		float ca = cos(angle);
-		float sa = sin(angle);
-		pos.xz = mat2(ca, -sa, sa, ca) * pos.xz;
-		pos.y += sin(m * 3.14159265 + aPhase * 6.2831) * 0.16 * sinM;
-	}
-
 	pos.y += sin(uTime * 0.75 + aPhase * 6.2831) * 0.0075;
 
 	if (uIsolatedFolder > -0.5 && abs(aFolderId - uIsolatedFolder) > 0.5) {
@@ -244,7 +237,7 @@ varying vec3 vColor;
 varying float vAlpha;
 
 void main() {
-	float brainVis = smoothstep(0.55, 0.0, uMorph) * (1.0 - uIsolated * 0.94);
+	float brainVis = (1.0 - smoothstep(0.0, 0.55, uMorph)) * (1.0 - uIsolated * 0.94);
 	vec3 pos = position;
 	pos.y += sin(uTime * 0.55 + aPhase * 6.2831) * 0.005;
 
@@ -392,7 +385,7 @@ float pixelGyri(vec3 p) {
 }
 
 void main() {
-	float brainVis = smoothstep(0.42, 0.0, uMorph);
+	float brainVis = 1.0 - smoothstep(0.0, 0.42, uMorph);
 	if (brainVis < 0.005) discard;
 
 	vec3 N = normalize(vNormal);
@@ -407,7 +400,7 @@ void main() {
 	float gPx = pixelGyri(vWorldPos);
 	float combinedRelief = mix(vRelief * 0.5 + 0.5, gPx, 0.72);
 	float crest = smoothstep(0.42, 0.86, combinedRelief);
-	float sulcus = smoothstep(0.46, 0.14, combinedRelief);
+	float sulcus = 1.0 - smoothstep(0.16, 0.46, combinedRelief);
 	float foldEdge = smoothstep(0.56, 0.76, combinedRelief) * (1.0 - smoothstep(0.78, 0.95, combinedRelief));
 
 	// 3. Studio dual-key + rim specular lighting (now with proper outward normals!)
@@ -421,21 +414,21 @@ void main() {
 	// 4. Dual bio-electric cortical waves gliding across gyri ridges
 	float waveA = 0.5 + 0.5 * sin(vWorldPos.x * 4.2 + vWorldPos.y * 2.6 - uTime * 1.65);
 	float waveB = 0.5 + 0.5 * sin(vWorldPos.z * 4.8 - vWorldPos.x * 2.2 + uTime * 1.15);
-	float neuralVein = (foldEdge * 0.58 + crest * 0.22) * (0.55 + 0.65 * max(waveA, waveB * 0.85));
+	float neuralVein = (foldEdge * 0.75 + crest * 0.22) * (0.55 + 0.65 * max(waveA, waveB * 0.85));
 
 	// Iridescent cyan-violet rim tint blended with lobe hue
 	vec3 irid = mix(vec3(0.18, 0.88, 1.0), vec3(0.84, 0.36, 1.0), 0.5 + 0.5 * sin(vWorldPos.x * 2.2 + uTime * 0.5));
 	vec3 deepBase = vec3(0.016, 0.020, 0.056) + vColor * (0.20 * keyDiff + 0.11 * fillDiff) * (0.26 + 0.74 * crest);
 	vec3 rimColor = mix(vColor, irid, 0.28 * fresnel) * (fresnel * 1.38 + neuralVein)
 		+ vec3(0.95, 0.98, 1.0) * (rimSharp * 0.75 + spec * 0.58);
-	vec3 finalCol = (deepBase + rimColor) * (1.0 - sulcus * 0.52);
+	vec3 finalCol = (deepBase + rimColor) * (1.0 - sulcus * 0.68);
 
-	float alpha = (0.09 + fresnel * 0.66 + crest * 0.15 + foldEdge * 0.22 + spec * 0.28) * brainVis * (1.0 - uIsolated * 0.84);
+	float alpha = (0.09 + fresnel * 0.66 + crest * 0.15 + foldEdge * 0.31 + spec * 0.28) * brainVis * (1.0 - uIsolated * 0.84);
 
 	// Smooth fMRI-like spotlight on the hovered colored zone of the brain shell
 	if (uHoveredFolder > -0.5 && uIsolated < 0.5) {
 		float distToZone = length(vWorldPos - uHoveredZoneCenter);
-		float radialMask = smoothstep(0.92, 0.28, distToZone);
+		float radialMask = 1.0 - smoothstep(0.28, 0.92, distToZone);
 		float idMatch = 1.0 - smoothstep(0.25, 0.75, abs(vFolderId - uHoveredFolder));
 		float zoneHighlight = max(idMatch, radialMask * 0.85);
 		finalCol = mix(finalCol * 0.24, finalCol * 1.35 + uHoveredZoneColor * (0.28 + fresnel * 0.55 + foldEdge * 0.35), zoneHighlight);
@@ -576,6 +569,7 @@ export class AstroBrainRenderer {
 	private visualLens: VisualLensMode = "lobes";
 	private perfMode: PerformanceMode = "auto";
 	private morphValue = 0;
+	private morphVelocity = 0;
 	private morphTarget = 0;
 	private timeProgress = 1.0;
 	private showLinks = true;
@@ -607,6 +601,9 @@ export class AstroBrainRenderer {
 	private isDragging = false;
 	private isPanning = false;
 	private dragMoved = false;
+	private dragStart = { x: 0, y: 0 };
+	private pointerOverCanvas = false;
+	private nextPickTime = 0;
 	private lastPointer = { x: 0, y: 0 };
 	private pendingPick = false;
 	private pickScreenX = 0;
@@ -793,7 +790,7 @@ export class AstroBrainRenderer {
 	}
 
 	private buildNebulaGlows(): void {
-		for (const folder of this.graph.folders) {
+		for (const folder of this.graph.folders.slice(0, MAX_GLOW_FOLDERS)) {
 			const mat = new THREE.SpriteMaterial({
 				map: this.glowTexture,
 				color: new THREE.Color(folder.colorRgb[0], folder.colorRgb[1], folder.colorRgb[2]),
@@ -854,7 +851,7 @@ export class AstroBrainRenderer {
 	}
 
 	private buildSculptedBrainShell(): void {
-		const folders = this.graph.folders;
+		const folders = this.graph.folders.slice(0, MAX_GLOW_FOLDERS);
 		const colorForPoint = (pt: [number, number, number]): [number, number, number] => {
 			if (folders.length === 0) return [0.45, 0.68, 1.0];
 			let r = 0, g = 0, b = 0, wSum = 0;
@@ -916,7 +913,7 @@ export class AstroBrainRenderer {
 		const phases = new Float32Array(dustCount);
 		const folderIds = new Float32Array(dustCount);
 
-		const folders = this.graph.folders;
+		const folders = this.graph.folders.slice(0, MAX_GLOW_FOLDERS);
 		for (let i = 0; i < dustCount; i++) {
 			const u1 = Math.random();
 			const u2 = Math.random();
@@ -924,14 +921,13 @@ export class AstroBrainRenderer {
 			const side = u3 < 0.5 ? -1 : 1;
 
 			let pt: [number, number, number];
-			let rgb: [number, number, number];
+			let rgb: [number, number, number] | undefined;
 
 			if (i < dustCount * 0.78) {
 				const theta = u1 * Math.PI * 2 - Math.PI;
 				const phi = Math.asin(Math.min(0.999, Math.pow(u2, 0.72)));
 				const shell = 0.91 + Math.random() * 0.10;
 				pt = brainCorticalPoint(theta, phi, side, shell);
-				rgb = this.nearestFolderColor(pt, folders);
 			} else if (i < dustCount * 0.93) {
 				pt = brainCerebellumPoint(u1, u2, side, 0.85 + Math.random() * 0.15);
 				rgb = [0.98, 0.84, 0.28];
@@ -940,6 +936,8 @@ export class AstroBrainRenderer {
 				rgb = [0.88, 0.66, 0.45];
 			}
 
+			folderIds[i] = this.nearestFolderIndex(pt, folders);
+			rgb ??= folders[folderIds[i]]?.colorRgb ?? [0.5, 0.7, 1.0];
 			positions[i * 3] = pt[0];
 			positions[i * 3 + 1] = pt[1];
 			positions[i * 3 + 2] = pt[2];
@@ -948,7 +946,6 @@ export class AstroBrainRenderer {
 			colors[i * 3 + 2] = rgb[2];
 			sizes[i] = 3.4 + Math.random() * 4.4;
 			phases[i] = Math.random();
-			folderIds[i] = this.nearestFolderIndex(pt, folders);
 		}
 
 		const geo = new THREE.BufferGeometry();
@@ -997,27 +994,6 @@ export class AstroBrainRenderer {
 			}
 		}
 		return bestIdx;
-	}
-
-	private nearestFolderColor(
-		pt: [number, number, number],
-		folders: VaultGraph["folders"],
-	): [number, number, number] {
-		if (folders.length === 0) return [0.5, 0.7, 1.0];
-		let bestDist = Infinity;
-		let best = folders[0].colorRgb;
-		for (let i = 0; i < folders.length; i++) {
-			const c = folders[i].brainCentroid;
-			const dx = pt[0] - c[0];
-			const dy = pt[1] - c[1];
-			const dz = pt[2] - c[2];
-			const d = dx * dx + dy * dy + dz * dz;
-			if (d < bestDist) {
-				bestDist = d;
-				best = folders[i].colorRgb;
-			}
-		}
-		return best;
 	}
 
 	private buildNoteStars(): void {
@@ -1089,6 +1065,7 @@ export class AstroBrainRenderer {
 		});
 
 		this.starPoints = new THREE.Points(geo, this.starMaterial);
+		this.starPoints.frustumCulled = false;
 		this.scene.add(this.starPoints);
 	}
 
@@ -1205,6 +1182,7 @@ export class AstroBrainRenderer {
 		});
 
 		this.edgeLines = new THREE.LineSegments(geo, this.edgeMaterial);
+		this.edgeLines.frustumCulled = false;
 		this.scene.add(this.edgeLines);
 	}
 
@@ -1294,6 +1272,7 @@ export class AstroBrainRenderer {
 
 		this.pulsePoints = new THREE.Points(geo, mat);
 		this.pulsePoints.visible = count > 0;
+		this.pulsePoints.frustumCulled = false;
 		this.scene.add(this.pulsePoints);
 	}
 
@@ -1322,6 +1301,7 @@ export class AstroBrainRenderer {
 		this.cascadePulsePoints = new THREE.Points(geo, mat);
 		this.cascadePulsePoints.visible = false;
 		this.cascadePulsePoints.renderOrder = 4;
+		this.cascadePulsePoints.frustumCulled = false;
 		this.scene.add(this.cascadePulsePoints);
 	}
 
@@ -1617,8 +1597,7 @@ export class AstroBrainRenderer {
 		if (this.mode === mode) return;
 		this.mode = mode;
 		this.morphTarget = mode === "universe" ? 1.0 : 0.0;
-		this.desiredSpherical.radius = mode === "universe" ? 6.2 : 4.25;
-		this.desiredTarget.set(0, 0, 0);
+		this.centerView();
 		this.callbacks.onModeChange?.(mode);
 	}
 
@@ -1804,16 +1783,19 @@ export class AstroBrainRenderer {
 			}
 		}
 
-		if (folderIndex !== null && this.graph.folders[folderIndex]) {
-			const f = this.graph.folders[folderIndex];
-			const c = this.mode === "brain" ? f.brainCentroid : f.universeCentroid;
-			this.desiredTarget.set(c[0], c[1], c[2]);
+		this.centerView();
+		this.refreshHighlights();
+	}
+
+	private centerView(): void {
+		const folder = this.filteredFolderIndex === null ? null : this.graph.folders[this.filteredFolderIndex];
+		if (folder) {
+			this.desiredTarget.fromArray(this.mode === "brain" ? folder.brainCentroid : folder.universeCentroid);
 			this.desiredSpherical.radius = this.mode === "brain" ? 1.95 : 1.85;
 		} else {
 			this.desiredTarget.set(0, 0, 0);
 			this.desiredSpherical.radius = this.mode === "brain" ? 4.25 : 6.2;
 		}
-		this.refreshHighlights();
 	}
 
 	public setSearchMatches(ids: number[] | null): void {
@@ -1920,11 +1902,29 @@ export class AstroBrainRenderer {
 	}
 
 	public resetCamera(): void {
-		this.desiredTarget.set(0, 0, 0);
-		this.desiredSpherical.set(this.mode === "brain" ? 4.25 : 6.2, Math.PI * 0.48, 0.16);
+		this.centerView();
+		this.desiredSpherical.phi = Math.PI * 0.48;
+		// Take the shortest arc even after many complete auto-rotations.
+		const delta = 0.16 - this.spherical.theta;
+		this.desiredSpherical.theta = this.spherical.theta + Math.atan2(Math.sin(delta), Math.cos(delta));
 	}
 
 	// --- Pointer & Throttled Per-Frame Picking ---
+
+	private clearHover(): void {
+		this.pendingPick = false;
+		this.renderer.domElement.style.cursor = "";
+		if (this.hoveredId !== null) {
+			this.hoveredId = null;
+			this.refreshHighlights();
+			this.callbacks.onHover(null, 0, 0);
+		}
+		if (this.hoveredFolderIndex !== null) {
+			this.hoveredFolderIndex = null;
+			this.syncHoveredFolderUniforms();
+			this.callbacks.onZoneHover?.(null, 0, 0);
+		}
+	}
 
 	private bindEvents(): void {
 		const el = this.renderer.domElement;
@@ -1934,38 +1934,34 @@ export class AstroBrainRenderer {
 		});
 
 		el.addEventListener("pointerleave", () => {
-			this.pendingPick = false;
-			if (this.hoveredId !== null) {
-				this.hoveredId = null;
-				el.style.cursor = "grab";
-				this.refreshHighlights();
-				this.callbacks.onHover(null, 0, 0);
-			}
-			if (this.hoveredFolderIndex !== null) {
-				this.hoveredFolderIndex = null;
-				el.style.cursor = "grab";
-				this.syncHoveredFolderUniforms();
-				this.callbacks.onZoneHover?.(null, 0, 0);
-			}
+			this.pointerOverCanvas = false;
+			this.clearHover();
+		});
+
+		el.addEventListener("lostpointercapture", (e) => {
+			if (!e.isPrimary) return;
+			this.isDragging = false;
+			this.isPanning = false;
 		});
 
 		el.addEventListener("pointerdown", (e: PointerEvent) => {
+			if (!e.isPrimary) return;
 			this.cachedRect = el.getBoundingClientRect();
 			this.isDragging = true;
 			this.isPanning = e.button === 2 || e.shiftKey;
 			this.dragMoved = false;
-			this.pendingPick = false;
-			this.lastPointer = { x: e.clientX, y: e.clientY };
-			this.callbacks.onHover(null, 0, 0);
-			this.callbacks.onZoneHover?.(null, 0, 0);
+			this.pointerOverCanvas = false;
+			this.clearHover();
+			this.dragStart = this.lastPointer = { x: e.clientX, y: e.clientY };
 			el.setPointerCapture(e.pointerId);
 		});
 
 		el.addEventListener("pointermove", (e: PointerEvent) => {
+			if (!e.isPrimary) return;
 			if (this.isDragging) {
 				const dx = e.clientX - this.lastPointer.x;
 				const dy = e.clientY - this.lastPointer.y;
-				if (Math.abs(dx) > 2 || Math.abs(dy) > 2) this.dragMoved = true;
+				if (Math.hypot(e.clientX - this.dragStart.x, e.clientY - this.dragStart.y) > 4) this.dragMoved = true;
 				this.lastPointer = { x: e.clientX, y: e.clientY };
 
 				if (this.isPanning) {
@@ -1984,6 +1980,7 @@ export class AstroBrainRenderer {
 				return;
 			}
 
+			this.pointerOverCanvas = e.pointerType !== "touch";
 			const rect = this.cachedRect ?? (this.cachedRect = el.getBoundingClientRect());
 			this.pickScreenX = e.clientX - rect.left;
 			this.pickScreenY = e.clientY - rect.top;
@@ -1991,6 +1988,7 @@ export class AstroBrainRenderer {
 		});
 
 		el.addEventListener("pointerup", (e: PointerEvent) => {
+			if (!e.isPrimary) return;
 			if (this.isDragging && !this.dragMoved && e.button === 0) {
 				const rect = el.getBoundingClientRect();
 				this.cachedRect = rect;
@@ -2019,9 +2017,14 @@ export class AstroBrainRenderer {
 
 		el.addEventListener("wheel", (e: WheelEvent) => {
 			e.preventDefault();
-			this.callbacks.onHover(null, 0, 0);
-			this.callbacks.onZoneHover?.(null, 0, 0);
-			const factor = Math.exp(e.deltaY * 0.0012);
+			this.clearHover();
+			const rect = el.getBoundingClientRect();
+			this.pickScreenX = e.clientX - rect.left;
+			this.pickScreenY = e.clientY - rect.top;
+			this.pointerOverCanvas = true;
+			this.nextPickTime = performance.now() + 160;
+			const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1;
+			const factor = Math.exp(e.deltaY * unit * 0.0012);
 			this.desiredSpherical.radius = Math.max(1.1, Math.min(18.0, this.desiredSpherical.radius * factor));
 		}, { passive: false });
 
@@ -2164,7 +2167,7 @@ export class AstroBrainRenderer {
 		}
 
 		// Fallback: check folder centroids for small/sparse folders
-		if (bestFolder < 0) {
+		if (bestFolder < 0 && tp === 1) {
 			const folders = this.graph.folders;
 			const cRadSq = 56 * 56;
 			for (let fi = 0; fi < folders.length; fi++) {
@@ -2303,10 +2306,16 @@ export class AstroBrainRenderer {
 		this.waveTime += dt * Math.max(0.12, this.pulseSpeed);
 
 		const prevMorph = this.morphValue;
-		const morphAlpha = 1.0 - Math.exp(-4.2 * this.cameraSpeed * dt);
-		this.morphValue += (this.morphTarget - this.morphValue) * morphAlpha;
+		// Exact critically damped step preserves velocity when the user reverses mid-flight.
+		const omega = 8 * this.cameraSpeed;
+		const offset = prevMorph - this.morphTarget;
+		const impulse = this.morphVelocity + omega * offset;
+		const decay = Math.exp(-omega * dt);
+		this.morphValue = this.morphTarget + (offset + impulse * dt) * decay;
+		this.morphVelocity = (this.morphVelocity - omega * impulse * dt) * decay;
 		if (Math.abs(this.morphTarget - this.morphValue) < 0.0005) {
 			this.morphValue = this.morphTarget;
+			this.morphVelocity = 0;
 		}
 
 		// Update shader uniforms
@@ -2335,7 +2344,7 @@ export class AstroBrainRenderer {
 		const univFactor = Math.max(0, (this.morphValue - 0.45) / 0.55);
 		this.universeHaloRing.visible = this.showNebulae && univFactor > 0.02 && this.filteredFolderIndex === null;
 		if (this.universeHaloRing.visible) {
-			(this.universeHaloRing.material as THREE.LineBasicMaterial).opacity = 0.22 * univFactor;
+			(this.universeHaloRing.material as THREE.LineBasicMaterial).opacity = 0.36 * univFactor;
 			this.universeHaloRing.rotation.z = this.bgStarAngle * 0.6;
 		}
 
@@ -2349,15 +2358,15 @@ export class AstroBrainRenderer {
 			ns.sprite.position.lerpVectors(ns.brainPos, ns.universePos, this.morphValue);
 			const pulse = 1.0 + Math.sin(this.waveTime * 0.9 + i * 1.3) * 0.07;
 			const zoneScaleBoost = hovZone === null ? 1.0 : hovZone === i ? 1.24 : 0.85;
-			const s = ns.baseScale * pulse * zoneScaleBoost * (0.95 + 0.28 * this.morphValue);
+			const s = ns.baseScale * pulse * zoneScaleBoost * (0.95 + 0.38 * this.morphValue);
 			ns.sprite.scale.set(s, s, 1);
 			const zoneOpacityMult = hovZone === null ? 1.0 : hovZone === i ? 1.95 : 0.14;
 			(ns.sprite.material as THREE.SpriteMaterial).opacity =
-				Math.min(0.45, (0.14 + 0.16 * this.morphValue) * zoneOpacityMult) * (0.15 + 0.85 * this.timeProgress);
+				Math.min(0.45, (0.14 + 0.22 * this.morphValue) * zoneOpacityMult) * (0.15 + 0.85 * this.timeProgress);
 		}
 
 		if (
-			Math.abs(prevMorph - this.morphValue) > 0.0005 &&
+			prevMorph !== this.morphValue &&
 			(this.hoveredId !== null || this.activeNoteId !== null || (this.routeNodeIds && this.routeNodeIds.length > 1))
 		) {
 			this.updateActivePathways();
@@ -2375,7 +2384,11 @@ export class AstroBrainRenderer {
 		this.target.lerp(this.desiredTarget, damp);
 		this.updateCameraTransform();
 
-		if (this.pendingPick && !this.isDragging) {
+		// Recheck a stationary cursor during auto-rotation, bounded for large vaults.
+		const pickTime = performance.now();
+		if (!this.isDragging && (this.pendingPick || (this.pointerOverCanvas && pickTime >= this.nextPickTime))) {
+			this.nextPickTime = pickTime + 100;
+			const moved = this.pendingPick;
 			this.pendingPick = false;
 			const inZoneMode =
 				this.zoneExploreEnabled &&
@@ -2390,12 +2403,12 @@ export class AstroBrainRenderer {
 					this.callbacks.onHover(null, 0, 0);
 				}
 				const zIdx = this.pickZoneAt(this.pickScreenX, this.pickScreenY, this.canvasWidth, this.canvasHeight);
+				if (moved || zIdx !== this.hoveredFolderIndex) this.callbacks.onZoneHover?.(zIdx, this.pickScreenX, this.pickScreenY);
 				if (zIdx !== this.hoveredFolderIndex) {
 					this.hoveredFolderIndex = zIdx;
 					this.renderer.domElement.style.cursor = zIdx !== null ? "pointer" : "grab";
 					this.syncHoveredFolderUniforms();
 				}
-				this.callbacks.onZoneHover?.(zIdx, this.pickScreenX, this.pickScreenY);
 			} else {
 				if (this.hoveredFolderIndex !== null) {
 					this.hoveredFolderIndex = null;
@@ -2403,12 +2416,13 @@ export class AstroBrainRenderer {
 					this.callbacks.onZoneHover?.(null, 0, 0);
 				}
 				const picked = this.pickNodeAt(this.pickScreenX, this.pickScreenY, this.canvasWidth, this.canvasHeight);
-				if (picked !== this.hoveredId) {
+				const changed = picked !== this.hoveredId;
+				if (changed) {
 					this.hoveredId = picked;
 					this.renderer.domElement.style.cursor = picked !== null ? "pointer" : "grab";
 					this.refreshHighlights();
 				}
-				this.callbacks.onHover(
+				if (moved || changed) this.callbacks.onHover(
 					picked !== null ? this.graph.nodes[picked] : null,
 					this.pickScreenX,
 					this.pickScreenY,
@@ -2438,6 +2452,8 @@ export class AstroBrainRenderer {
 		this.canvasHeight = Math.max(1, this.container.clientHeight);
 		this.cachedRect = this.renderer.domElement.getBoundingClientRect();
 		this.camera.aspect = this.canvasWidth / this.canvasHeight;
+		// Preserve horizontal framing in portrait panes without changing the user’s orbit.
+		this.camera.zoom = Math.min(1, this.camera.aspect / 1.48);
 		this.camera.updateProjectionMatrix();
 		const pr = this.computeTargetPixelRatio();
 		this.renderer.setPixelRatio(pr);
